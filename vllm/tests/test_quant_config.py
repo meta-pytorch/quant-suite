@@ -416,6 +416,9 @@ class QuantSuitePluginTest(unittest.TestCase):
                 side_effect=modules.__getitem__,
             ) as import_module,
             patch.object(plugin, "register_attention_backend") as register_backend,
+            patch.object(
+                plugin, "_register_muse_spark_open_model"
+            ) as register_muse_spark_open,
         ):
             plugin.register()
             plugin.register()
@@ -425,3 +428,4 @@ class QuantSuitePluginTest(unittest.TestCase):
         )
         register_backend.assert_called_once_with()
         kda.register_kda_quant_method.assert_called_once_with(QuantSuiteConfig)
+        register_muse_spark_open.assert_called_once_with()

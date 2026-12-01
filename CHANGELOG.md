@@ -14,6 +14,11 @@ change before 1.0.
   `FusedMoEExperts.post_gemm2_hook`, and receives the unweighted, route-major
   GEMM2 rows as an `UnfinalizedMoEOutput` in place of the weighted top-k sum.
   `apply_quantized_fused_experts()` takes the same `post_gemm2_hook` argument.
+- `quant_suite_vllm` lets vLLM's NVIDIA Muse Spark Open model
+  (`MuseSparkForConditionalGeneration`) accept the `quant_suite` quantization
+  method through `quant_suite_vllm.models.muse_spark_open`. Its expert layers
+  that match a `moe_recipe` pattern run the QuantSuite MoE method with the
+  model's post-expert finalize; the others keep vLLM's method.
 
 ### Changed
 

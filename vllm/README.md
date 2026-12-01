@@ -36,6 +36,18 @@ token and expert, routes to experts outside `expert_map` mapped to `-1`) and
 the output tensor to write. Router weights applied on the input are not
 supported together with the hook.
 
+The package plugin also lets vLLM's NVIDIA Muse Spark Open model
+(`MuseSparkForConditionalGeneration`, vLLM 0.33) accept `--quantization
+quant_suite`. It points the architecture's registry entry at a subclass of
+vLLM's class in `quant_suite_vllm.models.muse_spark_open`, so the model is
+still imported only when it is loaded. With a QuantSuite config, Linear layers
+follow the rules below, and a `MuseSparkRoutedExperts` layer whose name matches
+a `moe_recipe` pattern gets the QuantSuite MoE method, whose unweighted rows go
+to the layer's post-expert finalize (per-route RMSNorm, then the weighted top-k
+reduction). Expert layers that match no pattern keep vLLM's own Muse Spark Open
+MoE method. The MegaMoE backend is not supported. Under any other quantization
+config the subclass behaves as vLLM's class.
+
 The Attention method similarly prepares its Q, K, V, and attention-weight
 pipelines after loading and binds them to `QuantSuiteAttentionImpl`. The forward
 path then executes causal paged attention without inspecting recipes or choosing
