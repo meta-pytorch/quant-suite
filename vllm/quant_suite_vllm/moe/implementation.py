@@ -16,6 +16,9 @@
 from __future__ import annotations
 
 import functools
+from collections.abc import Callable
+from importlib import import_module
+from typing import Any
 
 import torch
 import vllm.model_executor.layers.fused_moe.modular_kernel as mk
@@ -36,6 +39,19 @@ from vllm.triton_utils import tl
 
 
 CHUNK_SIZE = 64 * 1024
+_MOE_OUTPUT_MODULE = "vllm.model_executor.layers.fused_moe.moe_output"
+
+
+def _route_major_output(
+    routes: torch.Tensor,
+    topk_weights: torch.Tensor,
+    topk_ids: torch.Tensor,
+    expert_map: torch.Tensor | None,
+) -> Any:
+    """vLLM's route-major ``UnfinalizedMoEOutput`` for one-row-per-route rows."""
+    return import_module(_MOE_OUTPUT_MODULE).route_major_moe_output(
+        routes, topk_weights, topk_ids, expert_map
+    )
 
 
 def apply_quantized_fused_experts(
@@ -50,6 +66,7 @@ def apply_quantized_fused_experts(
     expert_map: torch.Tensor | None = None,
     *,
     quantized_moe: QuantizedMoE,
+    post_gemm2_hook: Callable[[Any, torch.Tensor], None] | None = None,
 ) -> torch.Tensor:
     """Apply fused MoE computation with prepared QuantSuite pipelines.
 
@@ -59,7 +76,23 @@ def apply_quantized_fused_experts(
 
     This follows vLLM's fused-MoE execution and quantizes activations immediately
     before each expert matrix multiplication.
+
+    Without ``post_gemm2_hook``, each token's output is the routing-weighted sum
+    of its top-k expert outputs. With it, the second matrix multiplication
+    leaves its rows unweighted and the top-k reduction is replaced by one hook
+    call per chunk of at most ``CHUNK_SIZE`` tokens. The hook receives vLLM's
+    route-major ``UnfinalizedMoEOutput`` for the chunk: row ``t * top_k + k``
+    holds the output of route ``(t, k)``, routes to experts outside
+    ``expert_map`` map to ``-1``, and the routing weights are passed unapplied.
+    The hook writes the chunk's finalized ``[tokens, hidden]`` output into the
+    tensor it receives. Router weights applied on the input are not supported
+    with a hook.
     """
+    if post_gemm2_hook is not None and apply_router_weight_on_input:
+        raise NotImplementedError(
+            "post_gemm2_hook needs unweighted GEMM2 rows; it does not support "
+            "router weights applied on the input"
+        )
     if isinstance(activation, MoEActivation):
         activation_enum = activation
     else:
@@ -203,7 +236,7 @@ def apply_quantized_fused_experts(
             sorted_token_ids,
             expert_ids,
             num_tokens_post_padded,
-            not apply_router_weight_on_input,
+            not apply_router_weight_on_input and post_gemm2_hook is None,
             1,
             config,
             compute_type=compute_type,
@@ -216,10 +249,19 @@ def apply_quantized_fused_experts(
             B_bias=w2_bias,
         )
 
-        ops.moe_sum(
-            intermediate_cache3,
-            out_hidden_states[begin_chunk_idx:end_chunk_idx],
-        )
+        chunk_output = out_hidden_states[begin_chunk_idx:end_chunk_idx]
+        if post_gemm2_hook is None:
+            ops.moe_sum(intermediate_cache3, chunk_output)
+        else:
+            post_gemm2_hook(
+                _route_major_output(
+                    intermediate_cache3,
+                    curr_topk_weights,
+                    curr_topk_ids,
+                    expert_map,
+                ),
+                chunk_output,
+            )
 
     return out_hidden_states
 

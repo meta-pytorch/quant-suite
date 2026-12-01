@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -22,7 +23,17 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 
 class QuantSuiteMoEMethod(FusedMoEMethodBase):
-    """vLLM fused-MoE method backed by a QuantSuite recipe."""
+    """vLLM fused-MoE method backed by a QuantSuite recipe.
+
+    ``post_gemm2_hook`` follows the contract of vLLM's
+    ``FusedMoEExperts.post_gemm2_hook``: when a layer sets it, ``apply`` hands
+    the unweighted, route-major GEMM2 rows to the hook as an
+    ``UnfinalizedMoEOutput`` together with the output to weight and reduce
+    into, instead of reducing over the top-k experts itself. The hook then owns
+    the whole finalize step.
+    """
+
+    post_gemm2_hook: Callable[[Any, torch.Tensor], None] | None = None
 
     def __init__(
         self,
@@ -130,7 +141,8 @@ class QuantSuiteMoEMethod(FusedMoEMethodBase):
 
         vLLM's runner executes and combines shared experts for methods without
         a modular kernel, so both shared-expert arguments are intentionally left
-        to the runner.
+        to the runner. When ``post_gemm2_hook`` is set, the returned tensor is
+        the output the hook wrote.
         """
         dynamic_layer: Any = layer
         quantized_moe: QuantizedMoE = dynamic_layer.quantized_moe
@@ -145,6 +157,7 @@ class QuantSuiteMoEMethod(FusedMoEMethodBase):
             apply_router_weight_on_input=dynamic_layer.apply_router_weight_on_input,
             expert_map=dynamic_layer.expert_map,
             quantized_moe=quantized_moe,
+            post_gemm2_hook=self.post_gemm2_hook,
         )
 
 

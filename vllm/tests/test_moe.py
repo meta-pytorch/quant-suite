@@ -520,3 +520,33 @@ class QuantSuiteMoEMethodTest(unittest.TestCase):
             apply_fused_experts.call_args.kwargs["activation"],
             MoEActivation["RELU2_NO_MUL"],
         )
+
+    def test_apply_forwards_the_post_gemm2_hook(self) -> None:
+        self.method.process_weights_after_loading(self.layer)
+        dynamic_layer: Any = self.layer
+        dynamic_layer.activation = MoEActivation.SILU
+        dynamic_layer.global_num_experts = 2
+        dynamic_layer.apply_router_weight_on_input = False
+        dynamic_layer.expert_map = None
+        hidden_states = torch.empty(1, 4, dtype=torch.bfloat16)
+        topk_weights = torch.ones(1, 1, dtype=torch.float32)
+        topk_ids = torch.zeros(1, 1, dtype=torch.int32)
+
+        def finalize(_unfinalized: object, _out: torch.Tensor) -> None:
+            pass
+
+        for hook in (None, finalize):
+            with (
+                self.subTest(hook=hook),
+                patch(
+                    "quant_suite_vllm.moe.method.apply_quantized_fused_experts",
+                    return_value=torch.empty_like(hidden_states),
+                ) as apply_fused_experts,
+            ):
+                self.method.post_gemm2_hook = hook
+                self.method.apply(self.layer, hidden_states, topk_weights, topk_ids)
+
+            self.assertIs(apply_fused_experts.call_args.kwargs["post_gemm2_hook"], hook)
+
+    def test_post_gemm2_hook_defaults_to_none(self) -> None:
+        self.assertIsNone(self.method.post_gemm2_hook)

@@ -7,6 +7,14 @@ change before 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- `QuantSuiteMoEMethod.post_gemm2_hook`: a layer that finalizes its experts'
+  output itself sets this hook, with the contract of vLLM's
+  `FusedMoEExperts.post_gemm2_hook`, and receives the unweighted, route-major
+  GEMM2 rows as an `UnfinalizedMoEOutput` in place of the weighted top-k sum.
+  `apply_quantized_fused_experts()` takes the same `post_gemm2_hook` argument.
+
 ### Changed
 
 - `quant_suite_vllm` targets `vllm>=0.33,<0.34`.

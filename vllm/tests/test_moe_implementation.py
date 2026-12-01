@@ -21,6 +21,7 @@ from quant_suite_recipe.definition import (
 from quant_suite_recipe.implementation.moe import QuantizedMoE
 from quant_suite_recipe.runtime_provider import QUANT_RECIPE_RUNTIME
 from quant_suite_vllm.moe.implementation import apply_quantized_fused_experts
+from vllm.model_executor.layers.fused_moe.moe_output import UnfinalizedMoEOutput
 
 
 def _calculate_sqnr(actual: torch.Tensor, reference: torch.Tensor) -> torch.Tensor:
@@ -31,6 +32,35 @@ def _calculate_sqnr(actual: torch.Tensor, reference: torch.Tensor) -> torch.Tens
 
 def _prepare_moe(moe_recipe: QuantMoERecipe) -> QuantizedMoE:
     return QUANT_RECIPE_RUNTIME.prepare_moe(moe_recipe)
+
+
+def _reference_routes(
+    x: torch.Tensor,
+    topk_ids: torch.Tensor,
+    w13_weight: torch.Tensor,
+    w2_weight: torch.Tensor,
+) -> torch.Tensor:
+    """Unweighted SiLU-gated expert output per route, ``[tokens, top_k, hidden]``."""
+    intermediate_size = w2_weight.shape[2]
+    gate_up = torch.einsum("th,tkih->tki", x.float(), w13_weight[topk_ids].float())
+    gate, up = gate_up.split(intermediate_size, dim=-1)
+    activated = torch.nn.functional.silu(gate) * up
+    return torch.einsum("tki,tkhi->tkh", activated, w2_weight[topk_ids].float())
+
+
+class _RecordingWeightedSum:
+    """A post-GEMM2 hook that records its inputs and reduces the routes."""
+
+    def __init__(self) -> None:
+        self.calls: list[UnfinalizedMoEOutput] = []
+
+    def __call__(self, unfinalized: UnfinalizedMoEOutput, out: torch.Tensor) -> None:
+        self.calls.append(unfinalized)
+        num_tokens, top_k = unfinalized.expanded_idx_to_permuted_idx.shape
+        routes = unfinalized.gemm2_permuted.view(num_tokens, top_k, -1).float()
+        local = (unfinalized.expanded_idx_to_permuted_idx >= 0).unsqueeze(-1)
+        weighted = routes * unfinalized.expert_weights.float().unsqueeze(-1)
+        out.copy_(weighted.masked_fill(~local, 0).sum(dim=1))
 
 
 @unittest.skipIf(
@@ -401,3 +431,142 @@ class QuantizedFusedExpertsTest(unittest.TestCase):
             output[token_idx] = token_output
 
         return output
+
+    def _make_expert_inputs(
+        self,
+        num_tokens: int,
+        num_experts: int,
+        top_k: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        hidden_size = 128
+        intermediate_size = 64
+        hidden_states = torch.randn(
+            num_tokens, hidden_size, dtype=torch.bfloat16, device=self.device
+        )
+        topk_weights = torch.rand(
+            num_tokens, top_k, dtype=torch.float32, device=self.device
+        )
+        topk_ids = torch.stack(
+            [
+                torch.randperm(num_experts, device=self.device)[:top_k]
+                for _ in range(num_tokens)
+            ]
+        ).to(torch.int32)
+        w13_weight = 0.05 * torch.randn(
+            num_experts,
+            2 * intermediate_size,
+            hidden_size,
+            dtype=torch.bfloat16,
+            device=self.device,
+        )
+        w2_weight = 0.05 * torch.randn(
+            num_experts,
+            hidden_size,
+            intermediate_size,
+            dtype=torch.bfloat16,
+            device=self.device,
+        )
+        return hidden_states, topk_weights, topk_ids, w13_weight, w2_weight
+
+    def test_post_gemm2_hook_receives_unweighted_route_major_rows(self) -> None:
+        num_tokens, num_experts, top_k = 16, 8, 2
+        hidden_states, topk_weights, topk_ids, w13_weight, w2_weight = (
+            self._make_expert_inputs(num_tokens, num_experts, top_k)
+        )
+        quantized_moe = _prepare_moe(QuantMoERecipe())
+        hook = _RecordingWeightedSum()
+
+        hooked_output = apply_quantized_fused_experts(
+            hidden_states=hidden_states,
+            w13_weight=w13_weight,
+            w2_weight=w2_weight,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            quantized_moe=quantized_moe,
+            post_gemm2_hook=hook,
+        )
+        reduced_output = apply_quantized_fused_experts(
+            hidden_states=hidden_states,
+            w13_weight=w13_weight,
+            w2_weight=w2_weight,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            quantized_moe=quantized_moe,
+        )
+
+        self.assertEqual(len(hook.calls), 1)
+        unfinalized = hook.calls[0]
+        self.assertTrue(unfinalized.route_major)
+        self.assertIs(unfinalized.expert_weights, topk_weights)
+        torch.testing.assert_close(
+            unfinalized.expanded_idx_to_permuted_idx,
+            torch.arange(
+                num_tokens * top_k, dtype=torch.int32, device=self.device
+            ).view(num_tokens, top_k),
+        )
+        self.assertEqual(
+            unfinalized.gemm2_permuted.shape,
+            (num_tokens * top_k, hidden_states.shape[1]),
+        )
+        torch.testing.assert_close(
+            unfinalized.gemm2_permuted.view(num_tokens, top_k, -1).float(),
+            _reference_routes(hidden_states, topk_ids, w13_weight, w2_weight),
+            rtol=2e-2,
+            atol=2e-2,
+        )
+        torch.testing.assert_close(
+            hooked_output.float(), reduced_output.float(), rtol=2e-2, atol=2e-2
+        )
+
+    def test_post_gemm2_hook_marks_routes_to_experts_outside_the_map(self) -> None:
+        num_tokens, global_num_experts, top_k = 16, 8, 2
+        hidden_states, topk_weights, topk_ids, w13_weight, w2_weight = (
+            self._make_expert_inputs(num_tokens, global_num_experts, top_k)
+        )
+        local_experts = global_num_experts // 2
+        expert_map = torch.full(
+            (global_num_experts,), -1, dtype=torch.int32, device=self.device
+        )
+        expert_map[local_experts:] = torch.arange(
+            local_experts, dtype=torch.int32, device=self.device
+        )
+        hook = _RecordingWeightedSum()
+
+        output = apply_quantized_fused_experts(
+            hidden_states=hidden_states,
+            w13_weight=w13_weight[local_experts:].contiguous(),
+            w2_weight=w2_weight[local_experts:].contiguous(),
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            global_num_experts=global_num_experts,
+            expert_map=expert_map,
+            quantized_moe=_prepare_moe(QuantMoERecipe()),
+            post_gemm2_hook=hook,
+        )
+
+        unfinalized = hook.calls[0]
+        local = topk_ids >= local_experts
+        self.assertTrue(
+            torch.equal(unfinalized.expanded_idx_to_permuted_idx < 0, ~local)
+        )
+        routes = _reference_routes(hidden_states, topk_ids, w13_weight, w2_weight)
+        weights = (topk_weights * local).unsqueeze(-1)
+        torch.testing.assert_close(
+            output.float(), (routes * weights).sum(dim=1), rtol=2e-2, atol=2e-2
+        )
+
+
+class PostGemm2HookContractTest(unittest.TestCase):
+    def test_rejects_router_weights_applied_on_the_input(self) -> None:
+        hidden_states = torch.zeros(1, 4, dtype=torch.bfloat16)
+        with self.assertRaisesRegex(NotImplementedError, "unweighted GEMM2 rows"):
+            apply_quantized_fused_experts(
+                hidden_states=hidden_states,
+                w13_weight=torch.zeros(1, 6, 4, dtype=torch.bfloat16),
+                w2_weight=torch.zeros(1, 4, 3, dtype=torch.bfloat16),
+                topk_weights=torch.ones(1, 1),
+                topk_ids=torch.zeros(1, 1, dtype=torch.int32),
+                apply_router_weight_on_input=True,
+                quantized_moe=_prepare_moe(QuantMoERecipe()),
+                post_gemm2_hook=lambda _unfinalized, _out: None,
+            )

@@ -27,6 +27,15 @@ The MoE method additionally receives the `FusedMoEConfig` owned by its vLLM
 layer. It prepares and stores the selected activation and weight pipelines when
 checkpoint loading finishes, before inference begins.
 
+A layer that finalizes its experts' output itself sets the MoE method's
+`post_gemm2_hook`, which follows the contract of vLLM's
+`FusedMoEExperts.post_gemm2_hook`. The method then leaves the second expert
+matrix multiplication unweighted and, instead of the weighted top-k sum, calls
+the hook with vLLM's route-major `UnfinalizedMoEOutput` (one row per routed
+token and expert, routes to experts outside `expert_map` mapped to `-1`) and
+the output tensor to write. Router weights applied on the input are not
+supported together with the hook.
+
 The Attention method similarly prepares its Q, K, V, and attention-weight
 pipelines after loading and binds them to `QuantSuiteAttentionImpl`. The forward
 path then executes causal paged attention without inspecting recipes or choosing
