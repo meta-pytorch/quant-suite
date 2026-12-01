@@ -157,11 +157,26 @@ each layer, for example:
 - attention: `model.layers.3.self_attn.attn`;
 - KDA: `model.layers.3.self_attn`.
 
-Exact names depend on the model's vLLM implementation. Patterns are tried in
-order with `re.match` (anchored at the start only) and the first match wins; a
-module that matches nothing gets an identity recipe. A pattern that is not a
-valid regular expression raises a `ValueError` when the recipe is built. For
-example, to quantize K and V of the first 16 layers only:
+Exact names depend on the model's vLLM implementation. A fused module such as
+`qkv_proj` or `gate_up_proj` is matched by its own name, not by the names of the
+projections it packs. Patterns are tried in order with `re.match` (anchored at
+the start only) and the first match wins. A pattern that is not a valid regular
+expression raises a `ValueError` when the recipe is built.
+
+A layer gets a QuantSuite method only when its name matches a pattern in the
+section for its kind. The match alone selects the QuantSuite method, so a
+pattern whose recipe quantizes nothing still routes the layer through
+QuantSuite. A layer that matches no pattern, or whose section is absent, keeps
+vLLM's own implementation: a Linear layer gets vLLM's unquantized method, and
+MoE, attention and KDA layers keep vLLM's default. Add a catch-all `'.*'`
+pattern to route every layer of a kind through QuantSuite.
+
+The attention backend is selected once for the whole model. Under `CUSTOM`, an
+attention layer that matches no pattern runs QuantSuite's backend with
+unquantized Q, K, V and attention weights.
+
+For example, to quantize the weights of every Linear layer and K and V of the
+first 16 attention layers only:
 
 ```yaml
 linear_recipe:

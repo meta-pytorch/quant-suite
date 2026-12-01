@@ -607,6 +607,27 @@ def _compile_layer_pattern(section: str, pattern: str) -> re.Pattern[str]:
         raise ValueError(f"Invalid regex {pattern!r} in {section}: {error}") from error
 
 
+_ModuleRecipeT = TypeVar(
+    "_ModuleRecipeT",
+    QuantLinearRecipe,
+    QuantMoERecipe,
+    QuantAttentionRecipe,
+)
+
+
+def _match_layer_recipe(
+    section: str,
+    recipes: Mapping[str, _ModuleRecipeT],
+    layer_name: str,
+) -> _ModuleRecipeT | None:
+    """The recipe of the first pattern in ``recipes`` that ``re.match``-es
+    ``layer_name``, or None when no pattern matches."""
+    for pattern, recipe in recipes.items():
+        if _compile_layer_pattern(section, pattern).match(layer_name):
+            return recipe
+    return None
+
+
 @dataclass
 class QuantRecipe:
     """
@@ -719,23 +740,31 @@ class QuantRecipe:
             >>> linear_recipe = recipe.get_linear_recipe("linear.fc1")
             >>> # Returns the QuantLinearRecipe for "linear.*" pattern
         """
-        for pattern, recipe in self.linear_recipe.items():
-            if _compile_layer_pattern("linear_recipe", pattern).match(layer_name):
-                return recipe
+        recipe = _match_layer_recipe("linear_recipe", self.linear_recipe, layer_name)
+        return recipe if recipe is not None else QuantLinearRecipe()
 
-        # If no match found, return an empty (identity) linear recipe
-        return QuantLinearRecipe()
-
-    def has_linear_recipes(self) -> bool:
+    def has_linear_recipes(self, layer_name: str | None = None) -> bool:
         """
-        Check if this QuantRecipe has any linear quantization recipes configured.
+        Check whether ``linear_recipe`` configures ``layer_name``.
 
-        Returns True if linear_recipe dictionary is non-empty.
+        Without ``layer_name``, returns True when ``linear_recipe`` has any
+        pattern. With ``layer_name``, returns True when a pattern matches it
+        under the rule ``get_linear_recipe`` uses, even if the matched recipe
+        quantizes nothing.
+
+        Args:
+            layer_name: Name of the linear layer to match, or None to check only
+                that the section is non-empty.
 
         Returns:
-            True if linear recipes are configured, False otherwise
+            True if the section configures the layer, False otherwise
         """
-        return bool(self.linear_recipe)
+        if layer_name is None:
+            return bool(self.linear_recipe)
+        return (
+            _match_layer_recipe("linear_recipe", self.linear_recipe, layer_name)
+            is not None
+        )
 
     def get_moe_recipe(self, layer_name: str = "") -> QuantMoERecipe:
         """
@@ -760,23 +789,30 @@ class QuantRecipe:
             >>> moe_recipe = recipe.get_moe_recipe("model.layers.0.block_sparse_moe")
             >>> # Returns the QuantMoERecipe for ".*moe.*" pattern
         """
-        for pattern, recipe in self.moe_recipe.items():
-            if _compile_layer_pattern("moe_recipe", pattern).match(layer_name):
-                return recipe
+        recipe = _match_layer_recipe("moe_recipe", self.moe_recipe, layer_name)
+        return recipe if recipe is not None else QuantMoERecipe()
 
-        # If no match found, return default QuantMoERecipe
-        return QuantMoERecipe()
-
-    def has_moe_recipes(self) -> bool:
+    def has_moe_recipes(self, layer_name: str | None = None) -> bool:
         """
-        Check if this QuantRecipe has any MoE quantization recipes configured.
+        Check whether ``moe_recipe`` configures ``layer_name``.
 
-        Returns True if moe_recipe dictionary is non-empty.
+        Without ``layer_name``, returns True when ``moe_recipe`` has any
+        pattern. With ``layer_name``, returns True when a pattern matches it
+        under the rule ``get_moe_recipe`` uses, even if the matched recipe
+        quantizes nothing.
+
+        Args:
+            layer_name: Name of the MoE layer to match, or None to check only
+                that the section is non-empty.
 
         Returns:
-            True if MoE recipes are configured, False otherwise
+            True if the section configures the layer, False otherwise
         """
-        return bool(self.moe_recipe)
+        if layer_name is None:
+            return bool(self.moe_recipe)
+        return (
+            _match_layer_recipe("moe_recipe", self.moe_recipe, layer_name) is not None
+        )
 
     def get_attention_recipe(self, layer_name: str = "") -> QuantAttentionRecipe:
         """
@@ -801,23 +837,33 @@ class QuantRecipe:
             >>> attn_recipe = recipe.get_attention_recipe("model.layers.0.self_attn")
             >>> # Returns the QuantAttentionRecipe for ".*attn.*" pattern
         """
-        for pattern, recipe in self.attention_recipe.items():
-            if _compile_layer_pattern("attention_recipe", pattern).match(layer_name):
-                return recipe
+        recipe = _match_layer_recipe(
+            "attention_recipe", self.attention_recipe, layer_name
+        )
+        return recipe if recipe is not None else QuantAttentionRecipe()
 
-        # If no match found, return default QuantAttentionRecipe
-        return QuantAttentionRecipe()
-
-    def has_attention_recipes(self) -> bool:
+    def has_attention_recipes(self, layer_name: str | None = None) -> bool:
         """
-        Check if this QuantRecipe has any attention quantization recipes configured.
+        Check whether ``attention_recipe`` configures ``layer_name``.
 
-        Returns True if attention_recipe dictionary is non-empty.
+        Without ``layer_name``, returns True when ``attention_recipe`` has any
+        pattern. With ``layer_name``, returns True when a pattern matches it
+        under the rule ``get_attention_recipe`` uses, even if the matched recipe
+        quantizes nothing.
+
+        Args:
+            layer_name: Name of the attention layer to match, or None to check only
+                that the section is non-empty.
 
         Returns:
-            True if attention recipes are configured, False otherwise
+            True if the section configures the layer, False otherwise
         """
-        return bool(self.attention_recipe)
+        if layer_name is None:
+            return bool(self.attention_recipe)
+        return (
+            _match_layer_recipe("attention_recipe", self.attention_recipe, layer_name)
+            is not None
+        )
 
 
 @dataclass(frozen=True)
@@ -844,12 +890,6 @@ class QuantModuleRecipeTypes:
 
 
 _DEFAULT_MODULE_RECIPE_TYPES = QuantModuleRecipeTypes()
-_ModuleRecipeT = TypeVar(
-    "_ModuleRecipeT",
-    QuantLinearRecipe,
-    QuantMoERecipe,
-    QuantAttentionRecipe,
-)
 
 
 def _is_model_recipe_key(

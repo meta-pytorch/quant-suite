@@ -10,6 +10,16 @@ change before 1.0.
 ### Changed
 
 - `quant_suite_vllm` targets `vllm>=0.33,<0.34`.
+- `quant_suite_vllm` gives a Linear, MoE, attention or KDA layer a QuantSuite
+  method only when its module name matches a pattern in the recipe section for
+  its kind. A layer that matches no pattern keeps vLLM's own implementation:
+  `UnquantizedLinearMethod` for Linear layers and vLLM's default for MoE,
+  attention and KDA layers. Under the `CUSTOM` attention backend, such an
+  attention layer computes unquantized attention.
+- `QuantRecipe.has_linear_recipes()`, `has_moe_recipes()` and
+  `has_attention_recipes()` take an optional layer name and then report whether
+  a pattern matches it, under the matching rule of the `get_*_recipe()`
+  methods.
 
 ## 0.1.0
 

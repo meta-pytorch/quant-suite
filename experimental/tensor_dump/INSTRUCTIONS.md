@@ -102,9 +102,10 @@ linear_recipe:
   '.*': {}
 ```
 
-- **The `linear_recipe` section is required, even for an attention-only
-  dump.** Without it, the QuantSuite plugin leaves the linear layers to vLLM,
-  and nothing starts the dump session. Building the first linear executor is
+- **A `linear_recipe` pattern that matches a linear layer is required, even
+  for an attention-only dump.** The QuantSuite plugin leaves every linear layer
+  that no pattern matches to vLLM; with no match, nothing starts the dump
+  session. Building the first linear executor is
   what starts it, attention hooks included. For attention only, use:
 
   ```yaml
@@ -505,7 +506,7 @@ print((out - a.output.float()).abs().max())
 | `Invalid config type: 'dump'` | The server's environment does not resolve to `tensor_dump`'s runtime: the package is missing there, or another runtime was selected | Install `tensor_dump` in the server's environment, run the check in step 2, and set `QUANT_SUITE_RECIPE_RUNTIME=tensor_dump` if several runtimes are installed. |
 | `Several QuantSuite recipe runtimes are installed ...` | Another package also publishes a runtime | Set `QUANT_SUITE_RECIPE_RUNTIME=tensor_dump`. |
 | No files written, and the log warns `recipe has dump stages but QUANT_SUITE_TENSOR_DUMP_DIR is unset` | The variable is not in the server's environment | Export it in the shell that starts `vllm serve`. |
-| No files written, no warning | Missing `--quantization quant_suite`, or the recipe has no `linear_recipe` section | See steps 3 and 5. |
+| No files written, no warning | Missing `--quantization quant_suite`, or no `linear_recipe` pattern matches a linear layer | See steps 3 and 5. |
 | Only one step written | `QUANT_SUITE_TENSOR_DUMP_MAX_STEPS` defaults to `1` | Set it to `0` or the number of steps you want. |
 | Writing stops early, and an INFO line names `QUANT_SUITE_TENSOR_DUMP_MAX_BYTES` | The byte budget was reached | Raise the budget, or append to the dump in a new run. |
 | No attention files | `QUANT_SUITE_TENSOR_DUMP_ATTENTION` is unset or matches no layer name | Check the names in the model's module tree, e.g. `model.layers.0.self_attn.attn`. |

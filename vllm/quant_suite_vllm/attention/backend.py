@@ -19,7 +19,9 @@ from typing import Any, ClassVar
 
 import torch
 from quant_suite_recipe.api.implementation import QuantizedTensor
+from quant_suite_recipe.definition import QuantAttentionRecipe
 from quant_suite_recipe.implementation.attention import QuantizedAttention
+from quant_suite_recipe.runtime_provider import QUANT_RECIPE_RUNTIME
 from vllm.config.cache import CacheDType
 from vllm.platforms.interface import DeviceCapability
 from vllm.v1.attention.backend import (
@@ -54,6 +56,12 @@ def _reject_unsupported_features(
         raise NotImplementedError(
             f"{backend_name} does not support {', '.join(unsupported)}"
         )
+
+
+def _unquantized_attention() -> QuantizedAttention:
+    """Prepared attention whose pipelines and matmuls leave every operand
+    unquantized."""
+    return QUANT_RECIPE_RUNTIME.prepare_attention(QuantAttentionRecipe())
 
 
 def _split_kv_cache(
@@ -470,7 +478,11 @@ class QuantSuiteAttentionBackend(AttentionBackend):
 
 
 class QuantSuiteAttentionImpl(AttentionImpl):
-    """vLLM attention implementation bound to one prepared executor."""
+    """vLLM attention implementation bound to one prepared executor.
+
+    A layer whose quant method never calls ``bind_quantization`` computes
+    unquantized attention.
+    """
 
     can_return_lse_for_decode: bool = False
     _quantized_attention: QuantizedAttention
@@ -505,6 +517,7 @@ class QuantSuiteAttentionImpl(AttentionImpl):
         self.micro_batch_size = int(
             os.environ.get("QUANT_SUITE_MHA_MICRO_BATCH_SIZE", "8")
         )
+        self._quantized_attention = _unquantized_attention()
 
     def bind_quantization(self, quantized_attention: QuantizedAttention) -> None:
         self._quantized_attention = quantized_attention

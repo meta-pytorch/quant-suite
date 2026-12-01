@@ -38,23 +38,25 @@ def get_quant_method(
     layer: torch.nn.Module,
     prefix: str,
 ) -> QuantizeMethodBase | None:
-    """The QuantSuite method for ``layer``, or None to leave it to vLLM.
+    """The QuantSuite method for ``layer``, or vLLM's own method.
 
-    ``prefix`` is the layer's module name, which the method matches against the
-    recipe's regex sections. When the recipe has no section for the layer's
-    kind, a Linear layer gets vLLM's unquantized method and an MoE or attention
-    layer gets None. A layer that no pattern in its section matches gets a
-    QuantSuite method with an identity recipe.
+    ``prefix`` is the layer's module name. A Linear, MoE or attention layer
+    gets a QuantSuite method only when ``prefix`` matches a pattern in the
+    recipe section for its kind, using the matching rule of
+    ``QuantRecipe.get_linear_recipe`` and its MoE and attention counterparts.
+    A match selects the QuantSuite method even when the matched recipe
+    quantizes nothing. Otherwise a Linear layer gets vLLM's unquantized method
+    and an MoE or attention layer gets None, which keeps vLLM's default.
     """
     if isinstance(layer, LinearBase):
-        if quant_recipe.has_linear_recipes():
+        if quant_recipe.has_linear_recipes(prefix):
             return QuantSuiteLinearMethod(
                 quant_recipe,
                 prefix,
             )
         return UnquantizedLinearMethod()
     if isinstance(layer, _VLLM_MOE_LAYER_TYPE):
-        if quant_recipe.has_moe_recipes():
+        if quant_recipe.has_moe_recipes(prefix):
             dynamic_layer: Any = layer
             return QuantSuiteMoEMethod(
                 quant_recipe,
@@ -63,7 +65,7 @@ def get_quant_method(
             )
         return None
     if isinstance(layer, AttentionLayerBase):
-        if quant_recipe.has_attention_recipes():
+        if quant_recipe.has_attention_recipes(prefix):
             return QuantSuiteAttentionMethod(
                 quant_recipe,
                 prefix,

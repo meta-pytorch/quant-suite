@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 import quant_suite_vllm.attention.mla.backend as mla_backend
 import quant_suite_vllm.plugin as plugin
 import torch
+from quant_suite_recipe.definition import QuantAttentionRecipe
 from quant_suite_vllm.attention.mla.backend import (
     QuantSuiteMLAAttentionBackend,
     QuantSuiteMLAAttentionImpl,
@@ -129,12 +130,22 @@ class QuantSuiteMLAAttentionBackendTest(unittest.TestCase):
                 build(logits_soft_cap=30.0)
             base_init.assert_not_called()
 
-    def test_unprepared_state_fails_fast(self) -> None:
-        impl = object.__new__(QuantSuiteMLAAttentionImpl)
-        impl._quantized_attention = None
+    def test_unbound_impl_uses_unquantized_attention(self) -> None:
+        with patch.object(mla_backend.MLACommonImpl, "__init__", return_value=None):
+            impl = QuantSuiteMLAAttentionImpl(
+                num_heads=4,
+                head_size=48,
+                scale=0.5,
+                num_kv_heads=1,
+                alibi_slopes=None,
+                sliding_window=None,
+                kv_cache_dtype="auto",
+                logits_soft_cap=None,
+                attn_type=AttentionType.DECODER,
+                kv_sharing_target_layer_name=None,
+            )
 
-        with self.assertRaisesRegex(RuntimeError, "has not been prepared"):
-            impl._prepared_quantization()
+        self.assertEqual(impl._quantized_attention.recipe, QuantAttentionRecipe())
 
     def test_lazy_projection_extraction(self) -> None:
         impl = object.__new__(QuantSuiteMLAAttentionImpl)

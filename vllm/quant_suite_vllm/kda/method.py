@@ -114,13 +114,15 @@ def _attach_kda_method(
     wrap_forward: Callable[[torch.nn.Module], None],
 ) -> None:
     """Install ``QuantSuiteKDAMethod`` on a KDA ``layer`` built with a QuantSuite
-    config that has attention recipes, and wrap the layer's forward with
-    recurrent-state quantization when the recipe quantizes that state."""
+    config whose attention recipe has a pattern matching ``prefix``, and wrap
+    the layer's forward with recurrent-state quantization when the recipe
+    quantizes that state. A layer that no pattern matches keeps vLLM's own
+    implementation."""
     if not isinstance(quant_config, config_types):
         return
     dynamic_config: Any = quant_config
     quant_recipe: QuantRecipe = dynamic_config.quant_recipe
-    if not quant_recipe.has_attention_recipes():
+    if not quant_recipe.has_attention_recipes(prefix):
         return
     quant_method = QuantSuiteKDAMethod(quant_recipe, prefix)
     dynamic_layer: Any = layer

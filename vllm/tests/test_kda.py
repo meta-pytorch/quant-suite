@@ -475,10 +475,13 @@ class AttachKDAMethodTest(unittest.TestCase):
         )
         return layer, wrap_forward
 
-    def test_ignores_other_configs_and_recipes_without_attention(self) -> None:
+    def test_ignores_other_configs_and_unmatched_layers(self) -> None:
         for quant_config in (
             object(),
             self._Config(QuantRecipe()),
+            self._Config(
+                QuantRecipe(attention_recipe={"model\\.other": QuantAttentionRecipe()})
+            ),
         ):
             with self.subTest(quant_config=quant_config):
                 layer, wrap_forward = self._attach(quant_config)

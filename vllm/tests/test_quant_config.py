@@ -35,6 +35,10 @@ class _AttentionLayer(torch.nn.Module):
     pass
 
 
+class _LinearLayer(torch.nn.Module):
+    pass
+
+
 class _MoELayer(torch.nn.Module):
     def __init__(self, moe_config: object) -> None:
         super().__init__()
@@ -261,6 +265,77 @@ class QuantSuiteConfigTest(unittest.TestCase):
         self.assertIsInstance(linear.quant_method, QuantSuiteLinearMethod)
         self.assertIsInstance(moe_method, QuantSuiteMoEMethod)
         self.assertIsInstance(attention_method, QuantSuiteAttentionMethod)
+
+    def _dispatch(
+        self, config: QuantSuiteConfig, prefix: str
+    ) -> tuple[object, object, object]:
+        moe_config = SimpleNamespace(is_act_and_mul=True, has_bias=False)
+        with (
+            patch.object(method_provider, "LinearBase", _LinearLayer),
+            patch.object(method_provider, "_VLLM_MOE_LAYER_TYPE", _MoELayer),
+            patch.object(method_provider, "AttentionLayerBase", _AttentionLayer),
+        ):
+            linear_method = config.get_quant_method(_LinearLayer(), f"{prefix}.linear")
+            moe_method = config.get_quant_method(_MoELayer(moe_config), f"{prefix}.moe")
+            attention_method = config.get_quant_method(
+                _AttentionLayer(), f"{prefix}.attention"
+            )
+        return linear_method, moe_method, attention_method
+
+    def test_only_matched_layers_get_quant_suite_methods(self) -> None:
+        config = QuantSuiteConfig(
+            QuantRecipe(
+                linear_recipe={"model\\.selected\\.linear$": QuantLinearRecipe()},
+                moe_recipe={"model\\.selected\\.moe$": QuantMoERecipe()},
+                attention_recipe={
+                    "model\\.selected\\.attention$": QuantAttentionRecipe()
+                },
+            )
+        )
+
+        linear_method, moe_method, attention_method = self._dispatch(
+            config, "model.selected"
+        )
+        self.assertIsInstance(linear_method, QuantSuiteLinearMethod)
+        self.assertIsInstance(moe_method, QuantSuiteMoEMethod)
+        self.assertIsInstance(attention_method, QuantSuiteAttentionMethod)
+
+        linear_method, moe_method, attention_method = self._dispatch(
+            config, "model.other"
+        )
+        self.assertIs(type(linear_method), UnquantizedLinearMethod)
+        self.assertIsNone(moe_method)
+        self.assertIsNone(attention_method)
+
+    def test_dispatch_matches_like_recipe_lookup(self) -> None:
+        recipe = QuantRecipe(
+            linear_recipe={"layers\\.0\\.": QuantLinearRecipe()},
+            moe_recipe={"layers\\.0\\.": QuantMoERecipe()},
+            attention_recipe={"layers\\.0\\.": QuantAttentionRecipe()},
+        )
+        config = QuantSuiteConfig(recipe)
+
+        for prefix, matched in (
+            ("layers.0", True),
+            ("layers.00", False),
+            ("model.layers.0", False),
+        ):
+            with self.subTest(prefix=prefix):
+                linear_method, moe_method, attention_method = self._dispatch(
+                    config, prefix
+                )
+                self.assertEqual(
+                    isinstance(linear_method, QuantSuiteLinearMethod), matched
+                )
+                self.assertEqual(isinstance(moe_method, QuantSuiteMoEMethod), matched)
+                self.assertEqual(
+                    isinstance(attention_method, QuantSuiteAttentionMethod), matched
+                )
+                self.assertEqual(
+                    recipe.get_linear_recipe(f"{prefix}.linear")
+                    is recipe.linear_recipe["layers\\.0\\."],
+                    matched,
+                )
 
     def test_returns_none_for_unsupported_layer(self) -> None:
         config = QuantSuiteConfig(

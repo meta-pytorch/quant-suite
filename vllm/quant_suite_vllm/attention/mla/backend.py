@@ -12,7 +12,10 @@ from typing import Any, ClassVar
 
 import torch
 from quant_suite_recipe.implementation.attention import QuantizedAttention
-from quant_suite_vllm.attention.backend import _reject_unsupported_features
+from quant_suite_vllm.attention.backend import (
+    _reject_unsupported_features,
+    _unquantized_attention,
+)
 from quant_suite_vllm.attention.mla.implementation import (
     apply_quantized_mla_decode,
     apply_quantized_mla_prefill,
@@ -106,12 +109,14 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
     """Thin implementation delegating prefill and decode to QuantSuite MLA.
 
     Inherits from MLACommonImpl (not just MLAAttentionImpl) because
-    MLACommonMetadataBuilder asserts isinstance(impl, MLACommonImpl).
+    MLACommonMetadataBuilder asserts isinstance(impl, MLACommonImpl). A layer
+    whose quant method never calls ``bind_quantization`` computes unquantized
+    attention.
     """
 
     can_return_lse_for_decode: bool = False
     supports_pcp: bool = False
-    _quantized_attention: QuantizedAttention | None
+    _quantized_attention: QuantizedAttention
     W_UK_T: torch.Tensor | None
     W_UV: torch.Tensor | None
 
@@ -147,7 +152,7 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
             **mla_args,
         )
 
-        self._quantized_attention = None
+        self._quantized_attention = _unquantized_attention()
         self.W_UK_T = None
         self.W_UV = None
 
@@ -186,12 +191,6 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
             self.v_head_dim,
         )
 
-    def _prepared_quantization(self) -> QuantizedAttention:
-        quantized_attention = self._quantized_attention
-        if quantized_attention is None:
-            raise RuntimeError("MLA attention quantization has not been prepared")
-        return quantized_attention
-
     # -----------------------------------------------------------------
     # forward_mha (prefill): full-head K/V after up-projection
     # -----------------------------------------------------------------
@@ -213,7 +212,6 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
         self._ensure_weights_extracted()
         assert self.W_UK_T is not None and self.W_UV is not None
         assert attn_metadata.prefill is not None
-        quantized_attention = self._prepared_quantization()
         apply_quantized_mla_prefill(
             q=q,
             kv_c_and_k_pe_cache=kv_c_and_k_pe_cache,
@@ -227,7 +225,7 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
             scale=self.scale,
             W_UK_T=self.W_UK_T,
             W_UV=self.W_UV,
-            quantized_attention=quantized_attention,
+            quantized_attention=self._quantized_attention,
         )
 
     def fused_output_quant_supported(self, quant_key: Any) -> bool:
@@ -243,7 +241,6 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
         attn_metadata: MLACommonMetadata,
         layer: AttentionLayer,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        quantized_attention = self._prepared_quantization()
         return apply_quantized_mla_decode(
             q=q,
             kv_c_and_k_pe_cache=kv_c_and_k_pe_cache,
@@ -253,7 +250,7 @@ class QuantSuiteMLAAttentionImpl(MLACommonImpl[MLACommonMetadata]):
             kv_lora_rank=self.kv_lora_rank,
             qk_rope_head_dim=self.qk_rope_head_dim,
             scale=self.scale,
-            quantized_attention=quantized_attention,
+            quantized_attention=self._quantized_attention,
         )
 
 

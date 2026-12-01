@@ -77,10 +77,11 @@ when the layer's executor is built.
 Attention layers are not selected by the recipe: a `dump` stage in
 `attention_recipe` is an error that names the environment variables below.
 
-The recipe needs a `linear_recipe` section, even when no linear layer is
-dumped (`'.*': {}` then): without it the QuantSuite vLLM plugin does not attach
-to the linear layers, and building the first linear executor is what starts
-the dump session, attention hooks included. `attention_recipe` is not needed.
+The recipe needs a `linear_recipe` pattern that matches at least one linear
+layer, even when no linear layer is dumped (`'.*': {}` then): the QuantSuite
+vLLM plugin attaches only to the linear layers a pattern matches, and building
+the first linear executor is what starts the dump session, attention hooks
+included. `attention_recipe` is not needed.
 `lm_head` and the embedding are not QuantSuite layers and are never recorded.
 
 The weight of a layer is written once per dump directory, at the first step
@@ -601,8 +602,8 @@ curl -s localhost:8000/v1/completions -H 'Content-Type: application/json' \
 - `VLLM_USE_V2_MODEL_RUNNER=0` selects vLLM's V1 model runner, whose warmup
   forwards carry no attention metadata or no KV-cache slots and so are never
   recorded.
-- `--quantization quant_suite` with a recipe that has a `linear_recipe`
-  section starts the dump session; nothing is recorded without it.
+- `--quantization quant_suite` with a recipe whose `linear_recipe` matches a
+  linear layer starts the dump session; nothing is recorded without it.
 - `--enforce-eager` runs every forward in Python, so the attention layers'
   forward hooks run; the dump raises under CUDA graphs or `torch.compile`.
 - `--no-enable-prefix-caching` is required while attention layers are

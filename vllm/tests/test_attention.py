@@ -541,6 +541,43 @@ class QuantSuiteAttentionBackendTest(unittest.TestCase):
         torch.testing.assert_close(output[:2], expected)
         torch.testing.assert_close(output[2], torch.full((2, 8), -1.0))
 
+    def test_unbound_impl_computes_unquantized_attention(self) -> None:
+        impl = QuantSuiteAttentionImpl(num_heads=1, head_size=2, scale=1.0)
+        query = torch.tensor([[[1.0, 2.0]], [[3.0, 4.0]]])
+        key_cache = torch.tensor([[[[1.0, 0.0]], [[0.0, 1.0]]]])
+        value_cache = torch.tensor([[[[2.0, 3.0]], [[5.0, 7.0]]]])
+        output = torch.empty_like(query)
+        layer = SimpleNamespace(
+            _k_scale=torch.tensor(1.0),
+            _v_scale=torch.tensor(1.0),
+        )
+
+        with patch(
+            "quant_suite_vllm.attention.backend.torch.ops._C_cache_ops.reshape_and_cache_flash"
+        ):
+            impl.forward(
+                cast(Any, layer),
+                query,
+                torch.empty_like(query),
+                torch.empty_like(query),
+                torch.stack((key_cache, value_cache)),
+                self._metadata(
+                    query_start_loc=[0, 2],
+                    seq_lens=[2],
+                    block_table=[[0]],
+                    decode_offsets=[0],
+                ),
+                output,
+            )
+
+        expected = self._causal_attention(
+            query.transpose(0, 1),
+            key_cache[0].transpose(0, 1),
+            value_cache[0].transpose(0, 1),
+            decode_offset=0,
+        )
+        torch.testing.assert_close(output, expected)
+
     @staticmethod
     def _metadata(
         *,

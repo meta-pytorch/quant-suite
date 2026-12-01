@@ -406,8 +406,11 @@ configuration.
 `QuantRecipe` maps regular-expression patterns to module recipes. The first
 matching pattern is returned by `get_linear_recipe()`, `get_moe_recipe()`, or
 `get_attention_recipe()`. If no pattern matches, the getter returns an identity
-module recipe. A section omitted from `QuantRecipe(...)` or from deserialized
-input is an empty mapping and leaves that module category unaffected.
+module recipe. `has_linear_recipes(name)`, `has_moe_recipes(name)` and
+`has_attention_recipes(name)` report whether a pattern matches `name` under the
+same rule; called without a name, they report whether the section has any
+pattern. A section omitted from `QuantRecipe(...)` or from deserialized input is
+an empty mapping and leaves that module category unaffected.
 
 Patterns are tried in insertion order with Python's `re.match`: a pattern is
 anchored at the start of the module name but not at the end, so

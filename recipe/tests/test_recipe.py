@@ -297,6 +297,45 @@ class RecipeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"Invalid regex '\[' in moe_recipe: "):
             recipe.get_moe_recipe("layers.0.moe")
 
+    def test_has_recipes_for_layer_name_uses_get_recipe_matching(self) -> None:
+        linear = QuantLinearRecipe()
+        moe = QuantMoERecipe()
+        attention = QuantAttentionRecipe()
+        recipe = QuantRecipe(
+            linear_recipe={"model\\.layers\\.\\d+\\.mlp": linear},
+            moe_recipe={".*experts$": moe},
+            attention_recipe={"model\\.layers\\.0\\.": attention},
+        )
+        cases = (
+            (recipe.has_linear_recipes, recipe.get_linear_recipe, linear),
+            (recipe.has_moe_recipes, recipe.get_moe_recipe, moe),
+            (recipe.has_attention_recipes, recipe.get_attention_recipe, attention),
+        )
+        names = (
+            "model.layers.0.mlp.down_proj",
+            "model.layers.1.experts",
+            "model.layers.0.self_attn",
+            "prefix.model.layers.0.mlp",
+            "model.layers.1.self_attn",
+        )
+        for has_recipes, get_recipe, configured in cases:
+            self.assertTrue(has_recipes())
+            for name in names:
+                with self.subTest(has_recipes=has_recipes.__name__, name=name):
+                    self.assertEqual(has_recipes(name), get_recipe(name) is configured)
+
+        self.assertTrue(recipe.has_linear_recipes("model.layers.0.mlp.down_proj"))
+        self.assertFalse(recipe.has_linear_recipes("prefix.model.layers.0.mlp"))
+        self.assertTrue(recipe.has_moe_recipes("model.layers.1.experts"))
+        self.assertFalse(recipe.has_moe_recipes("model.layers.1.experts.0"))
+        self.assertTrue(recipe.has_attention_recipes("model.layers.0.self_attn"))
+        self.assertFalse(recipe.has_attention_recipes("model.layers.1.self_attn"))
+
+        empty = QuantRecipe()
+        self.assertFalse(empty.has_linear_recipes())
+        self.assertFalse(empty.has_moe_recipes(""))
+        self.assertFalse(empty.has_attention_recipes("model.layers.0.self_attn"))
+
     def test_py_typed_is_packaged(self) -> None:
         self.assertTrue(
             resources.files("quant_suite_recipe").joinpath("py.typed").is_file()
