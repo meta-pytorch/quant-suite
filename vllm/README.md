@@ -10,7 +10,7 @@ The package targets `vllm>=0.33,<0.34`.
 
 For a complete installation, serving, smoke-test, and lm-eval workflow, see
 [`examples/README.md`](examples/README.md). The recorded limit-100 validation
-matrix, measured with vLLM 0.30.0, is in
+matrix, measured with vLLM 0.33.0, is in
 [`examples/results/QUICK_VALIDATION_RESULTS.md`](examples/results/QUICK_VALIDATION_RESULTS.md).
 
 ```python

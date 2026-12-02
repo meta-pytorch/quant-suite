@@ -33,6 +33,8 @@ change before 1.0.
   `has_attention_recipes()` take an optional layer name and then report whether
   a pattern matches it, under the matching rule of the `get_*_recipe()`
   methods.
+- The vLLM example results are measured with vLLM 0.33.0. The DeepSeek and
+  Kimi `bf16` rows use vLLM's `CUTLASS_MLA` attention backend.
 
 ## 0.1.0
 

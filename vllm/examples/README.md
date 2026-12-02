@@ -1,7 +1,7 @@
 # QuantSuite vLLM examples
 
 These examples reproduce the QuantSuite validation. The recorded results were
-measured with vLLM 0.30.0 and lm-evaluation-harness 0.4.13. Llama 3.1 8B
+measured with vLLM 0.33.0 and lm-evaluation-harness 0.4.13. Llama 3.1 8B
 Instruct and Qwen3-8B use one 16-configuration GSM8K protocol. OLMoE, DeepSeek,
 and Kimi use their model-appropriate protocols.
 
@@ -134,8 +134,10 @@ A shorter check exercises every integration path without the full protocol.
 `smoke_server.py` checks a running server's health endpoint, model list, and
 one short chat completion. `eval_server.sh MODEL_LABEL RECIPE_LABEL pilot` runs
 100 examples each of GSM8K and the MMLU-Pro biology subset; `full` runs the
-complete GSM8K and MMLU-Pro tasks. Set `API_MODE=completions` and `TOKENIZER`
-for a base checkpoint.
+complete GSM8K and MMLU-Pro tasks. The script uses chat completions by
+default, as the recorded quick-validation results do for every model, including
+the Kimi base checkpoint. To score a base checkpoint with plain completions
+instead, set `API_MODE=completions` and `TOKENIZER`.
 
 The generic recipes in `recipes/` apply one preset to every Linear, MoE, and
 Attention tensor: `no_quant.yaml`, `fake_mxfp8.yaml`, `fake_mxfp6.yaml`, and

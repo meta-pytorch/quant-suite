@@ -2,8 +2,9 @@
 
 These steps reproduce the tables in
 [`results/GSM8K_RESULTS.md`](results/GSM8K_RESULTS.md), which were measured
-with vLLM 0.30.0 and `lm-eval[api]==0.4.13`. [`README.md`](README.md) describes
-the benchmark, the paper the formats follow, and the validated models.
+with vLLM 0.33.0 and `lm-eval[api]==0.4.13`, the versions that step 1 installs.
+[`README.md`](README.md) describes the benchmark, the paper the formats follow,
+and the validated models.
 
 ## 1. Install
 
@@ -195,9 +196,9 @@ this published prompt elicits `The answer is ...` rather than `#### ...`.
 [`results/GSM8K_RESULTS.md`](results/GSM8K_RESULTS.md#paper-references)
 compares the results of this protocol with the paper's values. They are not
 exact-reproduction claims: the Llama rows use this protocol, which differs from
-the one used for the paper's Llama values. The paper's format comparison still
-holds: MXFP4-OCP is the least accurate of the paper's low-bit formats, and MBS-S
-and MBS-H stay close to NVFP4.
+the one used for the paper's Llama values. The paper's comparison of
+MXFP4-OCP, MBS-S, MBS-H, and NVFP4 still holds: MXFP4-OCP is less accurate than
+the other three, and MBS-S and MBS-H stay close to NVFP4.
 
 ## 6. Experimental MX+ rows
 
@@ -263,8 +264,16 @@ part of the unified 32-row Llama/Qwen matrix.
   its KDA/full-attention MLA recipes. Its server needs `TRUST_REMOTE_CODE=1`
   and GPU memory utilization 0.85.
 
-Take the server settings from their entries in `models.yaml`. OLMoE and Kimi
-are evaluated with lm-eval's `gsm8k` task through the bundled wrapper:
+Take the server settings from their entries in `models.yaml`. QuantSuite rows
+use the `serve.sh` defaults for the backend (`CUSTOM`, which selects
+`CUSTOM_MLA` for MLA) and the seed (1234). A `bf16` row uses the native command
+from step 3 with the model's context and GPU memory utilization, seed 1234, and
+`--trust-remote-code` for Kimi. `FLASH_ATTN` does not support MLA, so the
+DeepSeek and Kimi `bf16` rows use `--attention-backend CUTLASS_MLA`; the Kimi
+`bf16` row also sets `--moe-backend flashinfer_cutlass`.
+
+OLMoE and Kimi are evaluated with lm-eval's `gsm8k` task through the bundled
+wrapper:
 
 ```bash
 # OLMoE: chat completions
