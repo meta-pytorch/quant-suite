@@ -36,17 +36,20 @@ token and expert, routes to experts outside `expert_map` mapped to `-1`) and
 the output tensor to write. Router weights applied on the input are not
 supported together with the hook.
 
-The package plugin also lets vLLM's NVIDIA Muse Spark Open model
+The package plugin also lets vLLM's Muse Spark Open model
 (`MuseSparkForConditionalGeneration`, vLLM 0.33) accept `--quantization
-quant_suite`. It points the architecture's registry entry at a subclass of
-vLLM's class in `quant_suite_vllm.models.muse_spark_open`, so the model is
-still imported only when it is loaded. With a QuantSuite config, Linear layers
-follow the rules below, and a `MuseSparkRoutedExperts` layer whose name matches
-a `moe_recipe` pattern gets the QuantSuite MoE method, whose unweighted rows go
-to the layer's post-expert finalize (per-route RMSNorm, then the weighted top-k
-reduction). Expert layers that match no pattern keep vLLM's own Muse Spark Open
-MoE method. The MegaMoE backend is not supported. Under any other quantization
-config the subclass behaves as vLLM's class.
+quant_suite`. This applies to vLLM's implementation for NVIDIA GPUs; on ROCm
+the model is left unchanged. It points the architecture's registry entry at a
+subclass of vLLM's class in `quant_suite_vllm.models.muse_spark_open`, so the
+model is still imported only when it is loaded. With a QuantSuite config, Linear
+layers follow the rules below, and a `MuseSparkRoutedExperts` layer whose name
+matches a `moe_recipe` pattern gets the QuantSuite MoE method, whose unweighted
+rows go to the layer's post-expert finalize (per-route RMSNorm, then the
+weighted top-k reduction). Expert layers that match no pattern keep vLLM's own
+Muse Spark Open MoE method. The MegaMoE backend is not supported. Under any
+other quantization config the subclass behaves as vLLM's class. Requirements, a
+recipe and launch commands are in
+[`docs/muse_spark_open.md`](docs/muse_spark_open.md).
 
 The Attention method similarly prepares its Q, K, V, and attention-weight
 pipelines after loading and binds them to `QuantSuiteAttentionImpl`. The forward
