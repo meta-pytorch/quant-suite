@@ -16,7 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from datasets import load_dataset
@@ -64,9 +64,11 @@ def normalize_answer(value: str) -> str:
         number = Decimal(cleaned)
     except InvalidOperation:
         return cleaned.lower()
-    if number == number.to_integral():
-        return str(number.quantize(Decimal(1)))
-    return format(number.normalize(), "f")
+    with localcontext() as context:
+        context.prec = max(context.prec, len(number.as_tuple().digits) + 1)
+        if number == number.to_integral():
+            return str(number.quantize(Decimal(1)))
+        return format(number.normalize(), "f")
 
 
 def target_answer(solution: str) -> str:
