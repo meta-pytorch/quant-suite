@@ -614,7 +614,8 @@ def _mbs_static_factor(
     global_scale_dtype_mbs: tl.constexpr,
 ):
     # The static MBS factor of each macro group: fp_max / amax, as an E0M8
-    # mantissa in [1, 2) or, with an FP32 global scale, the quotient itself.
+    # value in [1, 2) (its 8 most significant mantissa bits with exponent 2^0)
+    # or, with an FP32 global scale, the quotient itself.
     max_abs_safe = tl.where(mbs_amax == 0, 1.0, mbs_amax)
     sf = (
         tl.math.div_rn(tl.full(max_abs_safe.shape, 1.0, dtype=tl.float32), max_abs_safe)
@@ -622,7 +623,7 @@ def _mbs_static_factor(
     )
     if global_scale_dtype_mbs == "e0m8":
         sf_bits = sf.to(tl.int32, bitcast=True)
-        sf_bits = (sf_bits & 0x007FFFFF) | (127 << 23)
+        sf_bits = (sf_bits & 0x007F8000) | (127 << 23)
         mbs_val = sf_bits.to(tl.float32, bitcast=True)
     else:
         mbs_val = sf

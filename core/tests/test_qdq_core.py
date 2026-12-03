@@ -544,7 +544,7 @@ class TestTritonQuantization(unittest.TestCase):
         """Mega kernel with MBS32 pre-scaling (E0M8 global scale dtype).
 
         Covers the static-MBS E0M8 branch of `_mega_fake_quant_triton_kernel`:
-        extract mantissa bits via int32 view, mask with 0x007FFFFF, set exponent
+        extract mantissa bits via int32 view, mask with 0x007F8000, set exponent
         to 2^0.
         """
         config = make_quant_config(

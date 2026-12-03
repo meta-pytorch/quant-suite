@@ -63,10 +63,11 @@ class ScaleDtype(Enum):
     - ``FP8``: an E4M3 block scale, paired with a tensorwise or rowwise global
       scale (two-level scaling, as in NVFP4).
     - ``E8M0``: an 8-bit power-of-two exponent (the OCP MX scale).
-    - ``E0M8``: an MBS macro factor with no exponent, in ``[1, 2)``. The static
-      rule keeps all 23 fp32 mantissa bits of ``fp_max / amax``; with
-      ``mbs_dynamic`` the factor is searched on the ``1 + i / MBS_DYNAMIC_SLOTS``
-      grid, which fits in 8 mantissa bits. Valid only as ``global_scale_dtype``.
+    - ``E0M8``: an MBS macro factor with no exponent and 8 mantissa bits, in
+      ``[1, 2)``. The static rule keeps the 8 most significant fp32 mantissa
+      bits of ``fp_max / amax``; with ``mbs_dynamic`` the factor is searched on
+      the ``1 + i / MBS_DYNAMIC_SLOTS`` grid. Valid only as
+      ``global_scale_dtype``.
     """
 
     NONE = "none"

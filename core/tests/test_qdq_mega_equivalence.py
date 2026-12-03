@@ -613,10 +613,11 @@ class QdqMegaEquivalenceTest(unittest.TestCase):
         x = torch.randn(4, 256) * 1e-38
         x[:, 0] = torch.tensor([1.0, 1.2, 1.49, 1.5 * (1 + 2.0**-20)]) * 2.0**127
         x[:, 1:16] = torch.randn(4, 15)
-        # The static factor: the mantissa of 6 / macro peak.
+        # The static factor: the 8 most significant mantissa bits of
+        # 6 / macro peak.
         peak = x.abs().reshape(4, -1, width).amax(dim=2)
         bits = (6.0 / peak).view(torch.int32)
-        factor = ((bits & 0x007FFFFF) | (127 << 23)).view(torch.float32)
+        factor = ((bits & 0x007F8000) | (127 << 23)).view(torch.float32)
         inv = (1.0 / factor).repeat_interleave(width, dim=1)
         for device in (torch.device("cpu"), self.device):
             xd = x.to(device)

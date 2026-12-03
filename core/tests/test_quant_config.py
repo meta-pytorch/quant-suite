@@ -863,12 +863,13 @@ class TestMbsFactorStatic(unittest.TestCase):
 
     @staticmethod
     def _reference(mbs_reshaped: torch.Tensor, fp_max: float) -> torch.Tensor:
-        # sf = fp_max / amax, mantissa extracted so the factor lands in [1, 2)
+        # sf = fp_max / amax; its 8 most significant mantissa bits with exponent
+        # 2^0 give a factor in [1, 2)
         max_abs = torch.amax(torch.abs(mbs_reshaped), dim=2)
         safe = torch.where(max_abs == 0, torch.ones_like(max_abs), max_abs)
         sf = fp_max / safe
         bits = sf.view(torch.int32)
-        bits = (bits & 0x007FFFFF) | (127 << 23)
+        bits = (bits & 0x007F8000) | (127 << 23)
         mbs = bits.view(torch.float32)
         return torch.where(max_abs == 0, torch.ones_like(mbs), mbs)
 

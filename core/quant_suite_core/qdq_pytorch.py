@@ -195,11 +195,12 @@ def _mbs_factor_from_amax(
     sf = fp_max / max_abs_safe
 
     if config.global_scale_dtype == ScaleDtype.E0M8:
-        # bits &= 0x007FFFFF (keep mantissa) | (127 << 23) (exponent 2^0) -> [1, 2)
+        # bits &= 0x007F8000 (keep the 8 most significant mantissa bits)
+        # | (127 << 23) (exponent 2^0) -> [1, 2)
         # torch.bitwise_or, not `|`: some torch.fx tracers map a traced `|` to
         # logical_or.
         sf_bits = _bitcast(sf, torch.int32)
-        sf_bits = torch.bitwise_or(sf_bits & 0x007FFFFF, 127 << 23)
+        sf_bits = torch.bitwise_or(sf_bits & 0x007F8000, 127 << 23)
         mbs = _bitcast(sf_bits, torch.float32)
     elif config.global_scale_dtype == ScaleDtype.FP32:
         mbs = sf.to(torch.float32)
@@ -218,8 +219,9 @@ def _mbs_factor_static(
 ) -> torch.Tensor:
     """Derive the MBS macro factor from the macro-block amax (the default rule).
 
-    ``sf = fp_max / amax``, then the mantissa is extracted so the factor lands in
-    [1, 2) -- i.e. the block peak is placed on fp_max. Decided entirely by the
+    ``sf = fp_max / amax``, then its 8 most significant mantissa bits are kept
+    with exponent 2^0, so the factor is an E0M8 value in [1, 2) that places the
+    block peak on or just below fp_max. Decided entirely by the
     single largest element of the block. A NaN is skipped: it poisons only its
     own quant block, and the rest of the macro block keeps the factor it would
     have without it. An Inf still sets the amax, which gives factor 1.0.
