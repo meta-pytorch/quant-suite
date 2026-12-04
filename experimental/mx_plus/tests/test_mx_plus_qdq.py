@@ -129,6 +129,27 @@ class TestMxPlus(unittest.TestCase):
                 msg=f"MX+ dequant far from input at bits={bits:#06x}",
             )
 
+    def test_amax_element_reaches_the_extended_range(self) -> None:
+        """With 2 extra bits the E2M1 amax element saturates at 7.5, not 6.
+
+        The floor E8M0 scale of both blocks is 2**-2. 1.80 scales to 7.2 and
+        rounds to 7.0 at 3 mantissa bits; 1.95 scales to 7.8 and rounds to 8.0,
+        which saturates at (2 - 2**-3) * 2**2 = 7.5.
+        """
+        spec = dict(MX_PLUS_PRESETS["mxfp4_plus2"])
+        del spec["extensions"]
+        plain = DEFAULT_QUANT_CONFIG_BUILDER.build(spec)
+        plus = _BUILDER.build_preset("mxfp4_plus2")
+        for amax, expected in ((1.80, 7.0 * 2**-2), (1.95, 7.5 * 2**-2)):
+            x = torch.zeros(1, 32, device=self.device)
+            x[0, :4] = torch.tensor([amax, -0.9, 0.3, 0.1])
+            for name, use_triton in _BACKENDS:
+                with self.subTest(amax=amax, backend=name):
+                    out = fake_quantize(x, "x", plus, use_triton=use_triton)
+                    ref = fake_quantize(x, "x", plain, use_triton=use_triton)
+                    self.assertEqual(out[0, 0].item(), expected)
+                    self.assertTrue(torch.equal(out[0, 1:], ref[0, 1:]))
+
     def test_post_process_is_a_no_op_without_mx_plus(self) -> None:
         """Knowing the extension changes nothing for a config that does not enable it."""
         x = torch.randn(32, 64, device=self.device)

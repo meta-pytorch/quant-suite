@@ -25,8 +25,10 @@ MX+ spends extra precision on exactly that element. For each block:
 4. Round `y` to `m + n` mantissa bits at exponent `e`, round-half-to-even,
    where `m` is the element format's mantissa width and `n` the number of
    extra bits.
-5. Clamp to the element format's range and write it back in place of the
-   normally quantized value.
+5. Saturate at `±(2 - 2^-(m+n)) * 2^emax`, the largest value with `m + n`
+   mantissa bits at the element format's largest exponent `emax` (for E2M1,
+   whose maximum is `6 = 1.5 * 2^2`, `emax = 2` and with `n = 2` the bound is
+   7.5), and write it back in place of the normally quantized value.
 
 Every other element and the block scale are quantized exactly as in plain MX,
 so the shared scale byte does not change. `n` is the extension's

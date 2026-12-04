@@ -54,7 +54,6 @@ def apply_mx_plus(
         phase.block_scale(),
         config,
         extra_mantissa_bits,
-        phase.min_pos,
         phase.max_pos,
     )
     return phase.scatter_block_elements(amax_indices, amax_lp)
@@ -65,7 +64,6 @@ def _mx_plus_amax_lp(
     scale: torch.Tensor,
     config: QuantConfig,
     extra_mantissa_bits: int,
-    min_pos: float,
     max_pos: float,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Re-quantize each block's amax element with extra mantissa bits (MX+).
@@ -85,12 +83,14 @@ def _mx_plus_amax_lp(
         scale: Per-block scale, shape (num_blocks,).
         config: The quantization configuration.
         extra_mantissa_bits: Mantissa bits kept beyond the element format's.
-        min_pos: Element-format minimum, for saturation.
-        max_pos: Element-format maximum, for saturation.
+        max_pos: Element-format maximum. Its exponent, ``floor(log2(max_pos))``,
+            is the largest exponent the amax element takes.
 
     Returns:
         (amax_indices, amax_lp): each block's amax position within the flattened
-        block, and that element's value in the quantized domain. The phase writes
+        block, and that element's value in the quantized domain, saturated at
+        ``+-(2 - 2**-m) * 2**floor(log2(max_pos))`` with ``m`` the element
+        format's mantissa bits plus ``extra_mantissa_bits``. The phase writes
         it into whichever domain it owns.
     """
     ebits, base_mbits = ELEM_DTYPE_BITS_MAP[config.elem_dtype]
@@ -134,5 +134,7 @@ def _mx_plus_amax_lp(
     # Undo scaling
     amax_lp = _safe_rshift(amax_rounded, total_mbits, private_exp)
 
-    # Clamp to valid range
-    return amax_indices, torch.clamp(amax_lp, min=min_pos, max=max_pos)
+    # Largest value with total_mbits mantissa bits at the format's top exponent
+    emax = int(max_pos).bit_length() - 1
+    bm_max = (2 - 2**-total_mbits) * 2**emax
+    return amax_indices, torch.clamp(amax_lp, min=-bm_max, max=bm_max)

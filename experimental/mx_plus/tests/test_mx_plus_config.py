@@ -168,7 +168,7 @@ class TestAmaxRounding(unittest.TestCase):
         blocks[0, 3] = below_tie / 8
         blocks[1, 5] = -below_tie / 8
         cfg = _BUILDER.build_preset("mxfp4_plus2")
-        index, amax_lp = _mx_plus_amax_lp(blocks, torch.ones(2), cfg, 2, -6.0, 6.0)
+        index, amax_lp = _mx_plus_amax_lp(blocks, torch.ones(2), cfg, 2, 6.0)
 
         self.assertEqual(index.tolist(), [3, 5])
         self.assertEqual(amax_lp.tolist(), [0.0, 0.0])
