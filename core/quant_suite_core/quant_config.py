@@ -98,6 +98,12 @@ class ElemDtype(Enum):
     - ``E8M1``, ``E8M2``, ``E8M3``: 8 exponent bits with 1 to 3 mantissa bits.
       The block scale carries the magnitude, so elements saturate at
       ``(2 - 2**-m) * 2**2``: 6.0, 7.0 and 7.5.
+    - ``E5M2``: FP8 with 5 exponent and 2 mantissa bits. Like every format here
+      it saturates at its largest finite value (57344) rather than overflowing
+      to Inf. With an ``E8M0`` scale it treats Inf and NaN as ``E2M1``,
+      ``E2M3`` and ``E4M3`` do: +-Inf is clamped to +-FLT_MAX before the block
+      scale is chosen, and a NaN makes its whole block NaN, with the NaN
+      element code.
 
     ``ELEM_DTYPE_RANGE_MAP`` and ``ELEM_DTYPE_BITS_MAP`` give each format's range
     and bit widths.
@@ -110,6 +116,7 @@ class ElemDtype(Enum):
     E2M1 = "e2m1"
     E2M3 = "e2m3"
     E4M3 = "e4m3"
+    E5M2 = "e5m2"
     E8M1 = "e8m1"
     E8M2 = "e8m2"
     E8M3 = "e8m3"
@@ -1100,6 +1107,7 @@ ELEM_DTYPE_RANGE_MAP = {
         ElemDtype.E2M1: (-6.0, 6.0),
         ElemDtype.E2M3: (-7.5, 7.5),
         ElemDtype.E4M3: (-448.0, 448.0),
+        ElemDtype.E5M2: (-57344.0, 57344.0),
         ElemDtype.E8M1: (-_E8M1_MAX, _E8M1_MAX),
         ElemDtype.E8M2: (-_E8M2_MAX, _E8M2_MAX),
         ElemDtype.E8M3: (-_E8M3_MAX, _E8M3_MAX),
@@ -1112,6 +1120,7 @@ ELEM_DTYPE_RANGE_MAP = {
         ElemDtype.E2M1: (-6.0, 6.0),
         ElemDtype.E2M3: (-7.5, 7.5),
         ElemDtype.E4M3: (-448.0, 448.0),
+        ElemDtype.E5M2: (-57344.0, 57344.0),
         ElemDtype.E8M1: (-_E8M1_MAX, _E8M1_MAX),
         ElemDtype.E8M2: (-_E8M2_MAX, _E8M2_MAX),
         ElemDtype.E8M3: (-_E8M3_MAX, _E8M3_MAX),
@@ -1125,6 +1134,7 @@ ELEM_DTYPE_RANGE_MAP = {
         ElemDtype.E2M1: (-6.0, 6.0),
         ElemDtype.E2M3: (-7.5, 7.5),
         ElemDtype.E4M3: (-448.0, 448.0),
+        ElemDtype.E5M2: (-57344.0, 57344.0),
         ElemDtype.E8M1: (-_E8M1_MAX, _E8M1_MAX),
         ElemDtype.E8M2: (-_E8M2_MAX, _E8M2_MAX),
         ElemDtype.E8M3: (-_E8M3_MAX, _E8M3_MAX),
@@ -1139,6 +1149,7 @@ ELEM_DTYPE_MAX_POW2_MAP = {
     ElemDtype.E3M0: 16,
     ElemDtype.E2M3: 4,
     ElemDtype.E4M3: 256,
+    ElemDtype.E5M2: 32768,
     # For E8MX, we still use the non-power-of-2 range
     ElemDtype.E8M1: _E8M1_MAX,
     ElemDtype.E8M2: _E8M2_MAX,
@@ -1184,6 +1195,7 @@ ELEM_DTYPE_BITS_MAP = {
     ElemDtype.E2M1: (2, 1),
     ElemDtype.E2M3: (2, 3),
     ElemDtype.E4M3: (4, 3),
+    ElemDtype.E5M2: (5, 2),
     ElemDtype.E8M1: (8, 1),
     ElemDtype.E8M2: (8, 2),
     ElemDtype.E8M3: (8, 3),

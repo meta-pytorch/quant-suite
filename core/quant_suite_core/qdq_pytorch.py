@@ -667,7 +667,8 @@ def qdq(  # noqa: C901
     # own Inf/NaN rule (below), whatever its scale dtype.
     is_mx_fp = (
         config.scale_dtype == ScaleDtype.E8M0
-        and config.elem_dtype in (ElemDtype.E2M1, ElemDtype.E2M3, ElemDtype.E4M3)
+        and config.elem_dtype
+        in (ElemDtype.E2M1, ElemDtype.E2M3, ElemDtype.E4M3, ElemDtype.E5M2)
         and config.quant_mode != QuantMode.ASYMM_MEAN_SHIFT
     )
     mx_nan_mask: Optional[torch.Tensor] = None
@@ -883,6 +884,7 @@ def qdq(  # noqa: C901
         ElemDtype.E2M1,
         ElemDtype.E2M3,
         ElemDtype.E4M3,
+        ElemDtype.E5M2,
     ):
         if (
             config.quant_mode == QuantMode.ASYMM_MEAN_SHIFT
@@ -966,10 +968,12 @@ def qdq(  # noqa: C901
         if return_quant_info:
             # E8M0 scale byte 255 (unscale = +Inf, whose fp32 exponent field is all ones)
             # and the canonical all-ones element code (max-magnitude finite for
-            # E2M1/E2M3, NaN for E4M3; sign dropped).
+            # E2M1/E2M3, NaN for E4M3/E5M2; sign dropped).
             unscale = unscale.masked_fill(mx_nan_block, float("inf"))
             nan_code_val = (
-                float("nan") if config.elem_dtype == ElemDtype.E4M3 else max_pos
+                float("nan")
+                if config.elem_dtype in (ElemDtype.E4M3, ElemDtype.E5M2)
+                else max_pos
             )
             data_lp = data_lp.masked_fill(mx_nan_block.unsqueeze(1), nan_code_val)
     elif config.quant_mode != QuantMode.ASYMM_MEAN_SHIFT:

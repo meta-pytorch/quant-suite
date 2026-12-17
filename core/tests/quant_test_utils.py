@@ -104,6 +104,24 @@ MX_NV_ELEM_CONFIGS = [
         ScaleRoundMode.OAS,
         GlobalScaleGranularity.NONE,
     ),
+    (
+        "MX_E5M2_triton",
+        True,
+        ElemDtype.E5M2,
+        ScaleDtype.E8M0,
+        ScaleNormMode.POW2MAX,
+        ScaleRoundMode.OAS,
+        GlobalScaleGranularity.NONE,
+    ),
+    (
+        "MX_E5M2_non_triton",
+        False,
+        ElemDtype.E5M2,
+        ScaleDtype.E8M0,
+        ScaleNormMode.POW2MAX,
+        ScaleRoundMode.OAS,
+        GlobalScaleGranularity.NONE,
+    ),
 ]
 
 

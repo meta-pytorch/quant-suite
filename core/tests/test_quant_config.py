@@ -36,6 +36,7 @@ from quant_suite_core.qdq_pytorch import (
 from quant_suite_core.qdq_triton import qdq_triton_mega
 from quant_suite_core.quant_config import (
     DEFAULT_QUANT_CONFIG_BUILDER,
+    ELEM_DTYPE_BITS_MAP,
     elem_dtype_max_pow2,
     ELEM_DTYPE_MAX_POW2_MAP,
     ELEM_DTYPE_RANGE_MAP,
@@ -114,6 +115,19 @@ class TestGroupedNVFP4Support(unittest.TestCase):
 # ******************************************************************************
 # *  Config and Utility Function Tests (no GPU required)              *
 # ******************************************************************************
+class TestE5M2Tables(unittest.TestCase):
+    def test_match_torch_finfo(self) -> None:
+        info = torch.finfo(torch.float8_e5m2)
+        ebits, mbits = ELEM_DTYPE_BITS_MAP[ElemDtype.E5M2]
+        self.assertEqual((ebits, mbits), (5, 2))
+        self.assertEqual(2.0**-mbits, info.eps)
+        self.assertEqual(2.0 ** (2 - 2 ** (ebits - 1)), info.smallest_normal)
+        for mode in QuantMode:
+            self.assertEqual(
+                ELEM_DTYPE_RANGE_MAP[mode][ElemDtype.E5M2], (-info.max, info.max)
+            )
+
+
 class TestConstantsAndConfigs(unittest.TestCase):
     """Tests for config/utility functions that do NOT require GPU."""
 
@@ -846,7 +860,7 @@ class TestElemDtypeMaxPow2(unittest.TestCase):
             QuantMode.ASYMM: {"int3": 4, "int4": 8, "int8": 128},
             QuantMode.ASYMM_MEAN_SHIFT: {"int3": 2, "int4": 4, "int8": 64},
         }
-        floats = {"e3m0": 16, "e2m1": 4, "e2m3": 4, "e4m3": 256}
+        floats = {"e3m0": 16, "e2m1": 4, "e2m3": 4, "e4m3": 256, "e5m2": 32768}
         for mode, table in ints.items():
             for dtype, want in {**table, **floats}.items():
                 with self.subTest(mode=mode, dtype=dtype):

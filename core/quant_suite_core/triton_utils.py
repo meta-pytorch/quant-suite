@@ -879,7 +879,12 @@ def _mega_fake_quant_triton_kernel(
     # passthrough, except ASYMM_MEAN_SHIFT, which has its own rule (below).
     is_mx_fp: tl.constexpr = (
         (scale_dtype == "e8m0")
-        and ((elem_dtype == "e2m1") or (elem_dtype == "e2m3") or (elem_dtype == "e4m3"))
+        and (
+            (elem_dtype == "e2m1")
+            or (elem_dtype == "e2m3")
+            or (elem_dtype == "e4m3")
+            or (elem_dtype == "e5m2")
+        )
         and (quant_mode != "asymm_mean_shift")
     )
     # A quant block whose finite peak is 2^126 or more can overflow fp32 once
@@ -1220,7 +1225,17 @@ def _mega_fake_quant_triton_kernel(
     if elem_dtype == "int3" or elem_dtype == "int4" or elem_dtype == "int8":
         # clamp to [min_pos, max_pos]
         data_lp = tl.clamp(_round_int(data_lp), min_pos, max_pos)
-    elif (elem_dtype == "e3m0" or elem_dtype == "e2m1") or (elem_dtype == "e2m3"):
+    elif elem_dtype == "e5m2":
+        # The same saturation as _fp32_to_fpx_helper, which also maps a NaN
+        # element to max_pos; the cast then rounds to nearest even on the E5M2
+        # grid, bit-identical to the helper for every finite input.
+        data_lp = tl.maximum(tl.minimum(data_lp, max_pos), -max_pos)
+        if is_mx_fp:
+            # The MX NaN-block element code is NaN, as for E4M3; set after the
+            # saturation above, before the cast, which keeps NaN.
+            data_lp = tl.where(mx_nan_block[:, None], float("nan"), data_lp)
+        data_lp = data_lp.to(tl.float8e5).to(tl.float32)
+    elif elem_dtype == "e3m0" or elem_dtype == "e2m1" or elem_dtype == "e2m3":
         if is_mx_fp:
             # MX NaN-block element code for E2M1/E2M3 is canonical all-ones
             # (max-magnitude finite, sign dropped). Apply before native E2M1

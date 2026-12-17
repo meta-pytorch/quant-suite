@@ -109,6 +109,14 @@ class TestQDQPurePyTorch(unittest.TestCase):
         self.assertEqual(result.shape, x.shape)
         self.assertFalse(torch.isnan(result).any().item())
 
+    def test_qdq_e5m2_elem_dtype(self) -> None:
+        """E5M2 element dtype dispatches to fp32_to_fpx."""
+        config = make_quant_config(elem_dtype=ElemDtype.E5M2)
+        x = torch.randn(32, 64, device=self.device)
+        result = qdq(x, "test_tensor", config)
+        self.assertEqual(result.shape, x.shape)
+        self.assertFalse(torch.isnan(result).any().item())
+
     def test_qdq_fp8_scale_tensorwise(self) -> None:
         """FP8 scale with TENSORWISE global scale granularity."""
         config = make_quant_config(

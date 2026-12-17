@@ -252,13 +252,24 @@ class TestElementQuantizationAndScalingFactor(unittest.TestCase):
             ElemDtype.E3M0, [0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
         )
 
+    def test_fp32_to_fpx_e5m2_grid(self) -> None:
+        # E5M2: smallest subnormal 2^-16, smallest normal 2^-14, max 57344.
+        grid = [0.0, 2.0**-16, 3 * 2.0**-16, 2.0**-14, 1.25, 1.75, 57344.0]
+        self._assert_fpx_identity(ElemDtype.E5M2, grid)
+        self._assert_fpx_identity(ElemDtype.E5M2, [-x for x in grid[1:]])
+
     def test_fp32_to_fpx_saturates_above_max(self) -> None:
         # Inputs above the element max saturate (clamp) to +/- max_pos.
-        for elem_dtype in (ElemDtype.E2M1, ElemDtype.E2M3, ElemDtype.E3M0):
+        for elem_dtype in (
+            ElemDtype.E2M1,
+            ElemDtype.E2M3,
+            ElemDtype.E3M0,
+            ElemDtype.E5M2,
+        ):
             with self.subTest(elem_dtype=elem_dtype):
                 max_pos = ELEM_DTYPE_RANGE_MAP[QuantMode.SYMM][elem_dtype][1]
                 x = torch.tensor(
-                    [100.0, -100.0], dtype=torch.float32, device=self.device
+                    [2 * max_pos, -2 * max_pos], dtype=torch.float32, device=self.device
                 )
                 result = fp32_to_fpx(x, elem_dtype, max_pos)
                 expected = torch.tensor(

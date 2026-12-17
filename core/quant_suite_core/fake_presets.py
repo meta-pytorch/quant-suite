@@ -120,7 +120,7 @@ FAKE_PRESETS: dict[str, dict[str, Any]] = {
     "mxfp6": _preset(_MXFP6_BASE),
     "mxfp6_sr": _preset(_MXFP6_BASE, _SR),
     # =========================================================================
-    # MXFP8 — E4M3 with E8M0 scaling
+    # MXFP8 — E4M3 or E5M2 with E8M0 scaling
     # =========================================================================
     "mxfp8": _preset(_MXFP8_BASE),
     "mxfp8_32": _preset(_MXFP8_BASE, {"block_size": "1x32"}),
@@ -130,6 +130,11 @@ FAKE_PRESETS: dict[str, dict[str, Any]] = {
     ),
     "mxfp8_ocp_ceil": _preset(
         _MXFP8_BASE, {"block_size": "1x32", "scale_round_mode": "ceil"}
+    ),
+    # E5M2 keeps its whole top binade finite (up to 57344; Inf and NaN use the
+    # all-ones exponent), so no code needs skipping and OAS replaces OAS_S.
+    "mxfp8_e5m2": _preset(
+        _MXFP8_BASE, {"elem_dtype": "e5m2", "scale_round_mode": "oas"}
     ),
     # =========================================================================
     # MXINT8 — INT8 elements with E8M0 scaling

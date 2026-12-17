@@ -81,6 +81,24 @@ class TestEdgeCases(unittest.TestCase):
                 GlobalScaleGranularity.NONE,
             ),
             (
+                "MX_E5M2_triton",
+                True,
+                ElemDtype.E5M2,
+                ScaleDtype.E8M0,
+                ScaleNormMode.POW2MAX,
+                ScaleRoundMode.OAS,
+                GlobalScaleGranularity.NONE,
+            ),
+            (
+                "MX_E5M2_non_triton",
+                False,
+                ElemDtype.E5M2,
+                ScaleDtype.E8M0,
+                ScaleNormMode.POW2MAX,
+                ScaleRoundMode.OAS,
+                GlobalScaleGranularity.NONE,
+            ),
+            (
                 "NV_E2M1_triton",
                 True,
                 ElemDtype.E2M1,
@@ -170,6 +188,7 @@ class TestEdgeCases(unittest.TestCase):
             ("mxfp4", "mxfp4"),
             ("mxfp6", "mxfp6"),
             ("mxfp8", "mxfp8"),
+            ("mxfp8_e5m2", "mxfp8_e5m2"),
         ]
     )
     def test_mx_nan_poisons_entire_block(self, _name: str, preset_name: str) -> None:
@@ -197,6 +216,7 @@ class TestEdgeCases(unittest.TestCase):
             ("mxfp4", 253, 4.0),
             ("mxfp6", 253, 4.0),
             ("mxfp8", 247, 256.0),
+            ("mxfp8_e5m2", 240, 32768.0),
         ]
     )
     def test_mx_inf_saturates_to_max_pow2(
@@ -208,10 +228,10 @@ class TestEdgeCases(unittest.TestCase):
         """±Inf saturates to a real E8M0 scale byte + signed max-pow2 code.
 
         Inf is clamped to ±FLT_MAX before scale selection, so
-        the block gets a normal large scale byte (253 for MX4/MX6, 247 for MX8)
-        and the Inf element lands on the signed max-power-of-two code
-        (±4 / ±256). The fp32 dequant then overflows back to ±Inf, with the sign
-        preserved.
+        the block gets a normal large scale byte (253 for MX4/MX6, 247 for MX8,
+        240 for MX8 E5M2) and the Inf element lands on the signed
+        max-power-of-two code (±4 / ±256 / ±32768). The fp32 dequant then
+        overflows back to ±Inf, with the sign preserved.
         """
         config = QuantConfig.from_dict(FAKE_PRESETS[preset_name])
         for sign in (1.0, -1.0):
@@ -242,10 +262,11 @@ class TestEdgeCases(unittest.TestCase):
     @parameterized.expand(
         [
             # preset, canonical NaN-block element value (sign dropped).
-            # E2M1/E2M3 cannot encode NaN -> +max; E4M3 encodes NaN (0x7F).
+            # E2M1/E2M3 cannot encode NaN -> +max; E4M3 and E5M2 encode NaN (0x7F).
             ("mxfp4", 6.0),
             ("mxfp6", 7.5),
             ("mxfp8", float("nan")),
+            ("mxfp8_e5m2", float("nan")),
         ]
     )
     def test_mx_nan_block_encoding(self, preset_name: str, exp_code_val: float) -> None:
@@ -269,7 +290,7 @@ class TestEdgeCases(unittest.TestCase):
         if math.isnan(exp_code_val):
             self.assertTrue(
                 torch.isnan(info.quantized_val).all(),
-                f"{preset_name}: E4M3 NaN block elements must encode as NaN (0x7F)",
+                f"{preset_name}: NaN block elements must encode as NaN (0x7F)",
             )
         else:
             torch.testing.assert_close(
@@ -307,6 +328,7 @@ class TestEdgeCases(unittest.TestCase):
             ("mxfp4", "mxfp4"),
             ("mxfp6", "mxfp6"),
             ("mxfp8", "mxfp8"),
+            ("mxfp8_e5m2", "mxfp8_e5m2"),
         ]
     )
     def test_mx_inf_nan_triton_matches_pure(self, _name: str, preset_name: str) -> None:
