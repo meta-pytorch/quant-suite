@@ -76,11 +76,16 @@ def _layout(module: torch.nn.Module, layer: str) -> _AttentionLayout:
     backend_name = getattr(getattr(module, "attn_backend", None), "get_name", None)
     return _AttentionLayout(
         layer=layer,
+        # pyrefly: ignore[bad-argument-type]
         num_heads=int(num_heads),
+        # pyrefly: ignore[bad-argument-type]
         num_kv_heads=int(num_kv_heads),
+        # pyrefly: ignore[bad-argument-type]
         head_size=int(head_size),
+        # pyrefly: ignore[bad-argument-type]
         head_size_v=int(head_size_v),
         scale=float(scale),
+        # pyrefly: ignore[bad-argument-type]
         sliding_window=None if sliding_window is None else int(sliding_window),
         logits_soft_cap=float(soft_cap) if soft_cap else None,
         kv_cache_dtype=str(getattr(module, "kv_cache_dtype", "auto")),

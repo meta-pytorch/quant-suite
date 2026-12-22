@@ -87,6 +87,7 @@ class QuantSuiteKDAMethod(QuantizeMethodBase):
                 self.layer_name,
             )
             return
+        # pyrefly: ignore[unsupported-operation]
         if getattr(layer, "num_spec", 0) > 0:
             raise NotImplementedError(
                 "KDA recurrent-state quantization does not support speculative decoding"

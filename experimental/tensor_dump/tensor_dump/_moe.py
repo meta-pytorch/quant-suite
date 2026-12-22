@@ -348,6 +348,7 @@ class _MoELayer:
                 routed.routing_sink = None
             router = getattr(self._module, "router", None)
             if router is not None and getattr(router, "capture_fn", None) is not None:
+                # pyrefly: ignore[missing-attribute]
                 router.set_capture_fn(None)
         self._captured.clear()
 
