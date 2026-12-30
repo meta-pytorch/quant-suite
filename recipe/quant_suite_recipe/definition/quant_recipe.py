@@ -278,7 +278,8 @@ class RHTRecipe(QuantStageRecipe):
         block_size: Hadamard block size (the transform matrix dimension). Must be
             >= 2 for a real transform -- a 1x1 (or empty) Hadamard block performs
             no mixing, so it is rejected; use ``HadamardMode.NONE`` for a no-op
-            stage instead.
+            stage instead. It must also be a power of two, the only orders the
+            Sylvester construction in ``quant_suite_core.hadamard_utils`` builds.
         seed: Optional RNG seed for the random sign matrix (reproducibility).
     """
 
@@ -302,6 +303,14 @@ class RHTRecipe(QuantStageRecipe):
                 "RHTRecipe.block_size must be >= 2 for a non-NONE RHT (a 1x1 or "
                 f"empty block performs no transform); got {self.block_size}. Use "
                 "HadamardMode.NONE for a no-op stage."
+            )
+        # The runtime builds R with the Sylvester construction, which exists only
+        # for power-of-two orders; fail here rather than when the stage is built.
+        if self.mode != HadamardMode.NONE and self.block_size & (self.block_size - 1):
+            raise ValueError(
+                "RHTRecipe.block_size must be a power of two for a non-NONE RHT "
+                "(the Hadamard matrix uses the Sylvester construction); got "
+                f"{self.block_size}."
             )
 
     def is_noop(self) -> bool:
