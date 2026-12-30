@@ -504,6 +504,31 @@ class FieldTypeTest(unittest.TestCase):
         )
         self.assertEqual(RHTRecipe.from_dict({"type": "none"}).block_size, 0)
 
+    def test_rht_block_size_must_be_power_of_two(self) -> None:
+        for value in (3, 6, 12, 100):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(
+                    ValueError, "block_size must be a power of two"
+                ):
+                    RHTRecipe.from_dict({"type": "right", "block_size": value})
+        for value in (0, 1):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "block_size must be >= 2"):
+                    RHTRecipe.from_dict({"type": "right", "block_size": value})
+        for value in (2, 16, 128):
+            with self.subTest(value=value):
+                recipe = RHTRecipe.from_dict(
+                    {"type": "LEFT_INV", "block_size": value, "seed": 7}
+                )
+                self.assertEqual(
+                    recipe.to_dict(),
+                    {"rht": {"type": "left_inv", "block_size": value, "seed": 7}},
+                )
+        # A NONE stage is a no-op, so its block size is not checked.
+        self.assertTrue(
+            RHTRecipe.from_dict({"type": "none", "block_size": 3}).is_noop()
+        )
+
     def test_rht_seed_must_be_int_or_none(self) -> None:
         for value in ("1", 1.5, True):
             with self.subTest(value=value):
